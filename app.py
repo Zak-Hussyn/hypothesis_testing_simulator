@@ -6,8 +6,8 @@ import plotly.graph_objects as go
 from scipy import stats
 from scipy.stats import norm, t as t_dist, chi2
 
-st.set_page_config(page_title="Hypothesis Testing Simulator", page_icon="📊", layout="wide")
-st.title("📊 Interactive Hypothesis Testing Simulator")
+st.set_page_config(page_title="Zak Hypothesis Testing Simulator", page_icon="📊", layout="wide")
+st.title("Zak Interactive Hypothesis Testing Simulator")
 st.caption("One-sample and two-sample Z, t and chi-square procedures | Critical-value and p-value approaches")
 
 TESTS = {
