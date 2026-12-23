@@ -10,6 +10,27 @@ st.set_page_config(page_title="Zak Hypothesis Testing Simulator", page_icon="�
 st.success("Developed By: Zakir Hussain | Government College of Management Sciences, Dir KP")
 st.title("Hypothesis Testing Simulator")
 st.caption("*An interactive simulator for One-sample and two-sample Z, t and chi-square procedures | Critical-value and p-value approaches")
+with st.expander("Welcome! Start here before using the simulator", expanded=False):
+    st.markdown("""
+    This simulator is a learning tool for practising hypothesis testing. It guides you through
+    hypothesis formulation, the test statistic, critical values, rejection regions, p-values,
+    statistical decisions, and conclusions.
+
+    **How to use it**
+    1. Select the statistical test from the sidebar.
+    2. Enter the values from your textbook or practice problem.
+    3. Choose the significance level (α) and the correct alternative hypothesis.
+    4. Run through the results, including the graph and both decision methods.
+    5. Write your own interpretation of the conclusion.
+
+    **Two ways to make a decision**
+    - **Critical-value method:** Determine whether the test statistic falls in the rejection region.
+    - **P-value method:** Reject H₀ when the p-value is less than or equal to α; otherwise, do not reject H₀.
+
+    **Remember:** Choose the test based on the parameter, study design, and assumptions, not simply
+    on the sample size. A failure to reject H₀ does not prove that H₀ is true. Always check the
+    assumptions and explain the result in the context of the problem.
+    """)
 TESTS = {
     "One-sample Z-test for a mean": "z_mean_1",
     "Two-sample Z-test for means": "z_mean_2",
