@@ -6,9 +6,10 @@ import plotly.graph_objects as go
 from scipy import stats
 from scipy.stats import norm, t as t_dist, chi2
 
-st.set_page_config(page_title="Hypothesis Testing Simulator", page_icon="📊", layout="wide")
-st.title("📊 Interactive Hypothesis Testing Simulator")
-st.caption("One-sample and two-sample Z, t and chi-square procedures | Critical-value and p-value approaches")
+st.set_page_config(page_title="Zak Hypothesis Testing Simulator", page_icon="📊", layout="wide")
+st.success("Developed By: Zakir Hussain | Government College of Management Sciences, Dir Upper KP")
+st.title("Hypothesis Testing Simulator")
+st.caption("An interactive simulator for one-sample and two-sample Z, t and chi-square procedures | Critical-value and p-value approaches")
 
 with st.expander("Welcome! Start here before using the simulator", expanded=False):
     st.markdown("""
@@ -323,7 +324,7 @@ def run_test():
             try: v1=parse_raw_values(raw1,"First measurements"); v2=parse_raw_values(raw2,"Second measurements")
             except ValueError as e: st.error(str(e)); return
             if len(v1)!=len(v2): st.error("The two paired lists must contain the same number of observations."); return
-            diffs=v1-v2; n=len(diffs); md=float(np.mean(diffs)); sd=float(np.std(diffs,ddof=1))
+            diffs=v2-v1; n=len(diffs); md=float(np.mean(diffs)); sd=float(np.std(diffs,ddof=1))
             with st.expander("Show calculated values"):
                 st.write(f"Number of pairs: n = {n}; mean difference = {md:.6g}; variance of differences = {sd*sd:.6g}; SD of differences = {sd:.6g}")
         if sd <= 0: st.error("SD of paired differences must be positive."); return
