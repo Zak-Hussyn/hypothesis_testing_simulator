@@ -7,9 +7,8 @@ from scipy import stats
 from scipy.stats import norm, t as t_dist, chi2
 
 st.set_page_config(page_title="Zak Hypothesis Testing Simulator", page_icon="📊", layout="wide")
-st.title("Interactive Hypothesis Testing Simulator")
+st.title("Interactive Hypothesis Testing Simulator By Zakir")
 st.caption("* One-sample and two-sample Z, t and chi-square procedures | Critical-value and p-value approaches")
-st.caption("** Developed By ZAK THE ANALYST")
 TESTS = {
     "One-sample Z-test for a mean": "z_mean_1",
     "Two-sample Z-test for means": "z_mean_2",
@@ -317,7 +316,7 @@ def run_test():
     result_panel(test_name,formula,sub,stat,dist_name,df,alpha,tail,pvalue,critical,
                  ("Reject H₀. There is sufficient statistical evidence, at the selected significance level, to support the alternative hypothesis."
                   if decision else "Do not reject H₀. The sample does not provide sufficient statistical evidence, at the selected significance level, to support the alternative hypothesis."))
-
+st.caption("** Developed By: ZAK THE ANALYST")
 with st.sidebar:
     st.header("Choose a procedure")
     st.selectbox("Statistical test", list(TESTS.keys()), key="test_name")
