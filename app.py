@@ -128,8 +128,12 @@ def result_panel(title, formula, substitution, stat, dist_name, df, alpha, tail,
     st.plotly_chart(make_plot(dist_name, stat, alpha, tail, pvalue, df, True, critical),
                     use_container_width=True, key=f"p_{title}")
     st.markdown("**6. Conclusion**")
-    st.success(conclusion) if pvalue <= alpha else st.info(conclusion)
-    st.caption("The critical-value and p-value decisions are calculated from the same reference distribution and should agree, apart from rounding.")
+    if pvalue <= alpha:
+        st.success(conclusion)
+    else:
+        st.info(conclusion)
+    #st.success(conclusion) if pvalue <= alpha else st.info(conclusion)
+    #st.caption("The critical-value and p-value decisions are calculated from the same reference distribution and should agree, apart from rounding.")
 
 def set_hypotheses(parameter, null_value, tail):
     if tail == "left":
