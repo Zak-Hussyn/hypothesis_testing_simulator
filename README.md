@@ -1,12 +1,10 @@
 # Interactive Hypothesis Testing Simulator
 
-A Streamlit teaching application for undergraduate statistics students. It covers one- and two-sample Z tests, t tests, and chi-square procedures, with critical-value and p-value methods and Plotly distribution graphics.
+A Streamlit teaching application for undergraduate students who are studying Statistics. It covers testing of hypothesis about equality of two population variances and ANOVA procedures, with critical-value and p-value methods and Plotly distribution graphics.
 
 ## Included procedures
-- One-sample and two-sample Z tests for means (population SD known)
-- One- and two-sample Z tests for proportions
-- One-sample t, pooled independent t, Welch independent t, paired t
-- Chi-square goodness-of-fit, independence, homogeneity, and single-population variance
+- Hypothesis testing about equality of two population variances
+- Analysis of variance (ANOVA)
 
 ## Run locally
 Python 3.10+ is recommended.
