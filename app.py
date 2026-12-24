@@ -835,4 +835,36 @@ else:
     if pvalue <= alpha:
         conclusion = (
             "There is sufficient statistical evidence that at least "
-            "one popula
+            "one population mean differs from the others. "
+            "ANOVA does not identify which groups differ; "
+            "a suitable post-hoc test is needed."
+        )
+
+    display_results(
+        "One-way ANOVA",
+        h0,
+        h1,
+        formula,
+        substitution,
+        statistic,
+        df_between,
+        df_within,
+        alpha,
+        "right",
+        pvalue,
+        critical,
+        conclusion
+    )
+
+    st.markdown("### Assumptions of one-way ANOVA")
+
+    st.markdown("""
+    1. Observations are independent within and between groups.
+    2. The populations (or model residuals) are approximately normal.
+    3. Population variances are approximately equal.
+    4. The dependent variable is quantitative.
+
+    **Important:** If ANOVA is statistically significant, use a
+    suitable post-hoc procedure, such as Tukey's HSD, to identify
+    which group means differ.
+    """)
