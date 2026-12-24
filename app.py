@@ -3,450 +3,796 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from scipy import stats
-from scipy.stats import norm, t as t_dist, chi2
+from scipy.stats import f as f_dist
 
-st.set_page_config(page_title="Zak Hypothesis Testing Simulator", page_icon="📊", layout="wide")
-st.success("Developed By: Zakir Hussain | Government College of Management Sciences, Dir Upper KP")
-st.title("Hypothesis Testing Simulator")
-st.caption("An interactive simulator for one-sample and two-sample Z, t and chi-square procedures | Critical-value and p-value approaches")
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
 
-with st.expander("Welcome! Start here before using the simulator", expanded=False):
+st.set_page_config(
+    page_title="F-Test Simulator",
+    page_icon="📊",
+    layout="wide"
+)
+
+st.title("F-Test Simulator")
+st.success("Developed By: Zakir Hussain")
+st.caption(
+    "An interactive simulator for comparing two population "
+    "variances and testing multiple population means using "
+    "one-way ANOVA."
+)
+
+# --------------------------------------------------
+# INTRODUCTION
+# --------------------------------------------------
+
+with st.expander("Welcome! Start here before using the simulator"):
     st.markdown("""
-    This simulator is a learning tool for practising hypothesis testing. It guides you through
-    hypothesis formulation, the test statistic, critical values, rejection regions, p-values,
-    statistical decisions, and conclusions.
+    This simulator covers two important applications of the
+    F-distribution.
 
-    **How to use it**
-    1. Select the statistical test from the sidebar.
-    2. Enter the values from your textbook or practice problem.
-    3. Choose the significance level (α) and the correct alternative hypothesis.
-    4. Run through the results, including the graph and both decision methods.
-    5. Write your own interpretation of the conclusion.
+    **1. F-test for two population variances**
+    - Compares the variances of two independent populations.
+    - Uses the ratio of two sample variances.
+    - Can be left-tailed, right-tailed, or two-tailed.
 
-    **Two ways to make a decision**
-    - **Critical-value method:** Determine whether the test statistic falls in the rejection region.
-    - **P-value method:** Reject H₀ when the p-value is less than or equal to α; otherwise, do not reject H₀.
+    **2. One-way ANOVA**
+    - Compares the means of three or more independent populations.
+    - Tests whether all population means are equal.
+    - Uses the ratio of between-group variation to within-group variation.
 
-    **Remember:** Choose the test based on the parameter, study design, and assumptions, not simply
-    on the sample size. A failure to reject H₀ does not prove that H₀ is true. Always check the
-    assumptions and explain the result in the context of the problem.
+    **Two approaches to decision-making**
+    - Critical-value approach
+    - P-value approach
+
+    Remember that statistical significance does not automatically
+    indicate practical importance.
     """)
 
-TESTS = {
-    "One-sample Z-test for a mean": "z_mean_1",
-    "Two-sample Z-test for means": "z_mean_2",
-    "One-sample Z-test for a proportion": "z_prop_1",
-    "Two-sample Z-test for proportions": "z_prop_2",
-    "One-sample t-test": "t_1",
-    "Independent two-sample t-test (pooled)": "t_pooled",
-    "Independent two-sample t-test (Welch)": "t_welch",
-    "Paired-sample t-test": "t_paired",
-    "Chi-square goodness-of-fit": "chi_gof",
-    "Chi-square test of independence": "chi_ind",
-    "Chi-square test of homogeneity": "chi_hom",
-    "Chi-square test for one population variance": "chi_var",
-}
-TAILS = {"Two-tailed": "two", "Left-tailed": "left", "Right-tailed": "right"}
+# --------------------------------------------------
+# HELPER FUNCTIONS
+# --------------------------------------------------
 
-def parse_raw_values(raw, label):
+def parse_values(raw, label):
     try:
-        values = np.array([float(v.strip()) for v in raw.replace("\n", ",").split(",") if v.strip() != ""], dtype=float)
+        values = np.array(
+            [
+                float(v.strip())
+                for v in raw.replace("\n", ",").split(",")
+                if v.strip() != ""
+            ],
+            dtype=float
+        )
     except ValueError:
-        raise ValueError(f"{label}: enter numeric values separated by commas or new lines.")
+        raise ValueError(
+            f"{label}: enter numeric observations separated by commas or new lines."
+        )
+
     if len(values) < 2 or not np.all(np.isfinite(values)):
-        raise ValueError(f"{label}: enter at least two valid numeric observations.")
+        raise ValueError(
+            f"{label}: enter at least two valid numeric observations."
+        )
+
     return values
 
-def fmt(x, digits=5):
-    return f"{x:.{digits}f}" if np.isfinite(x) else str(x)
 
-def tail_prob(dist, stat, tail, df=None):
-    cdf = dist.cdf(stat, df) if df is not None else dist.cdf(stat)
-    sf = dist.sf(stat, df) if df is not None else dist.sf(stat)
-    if tail == "left": return float(cdf)
-    if tail == "right": return float(sf)
-    return float(min(1.0, 2 * min(cdf, sf)))
+def format_value(x, digits=5):
+    if np.isinf(x):
+        return "∞"
+    return f"{x:.{digits}f}"
 
-def critical_values(dist, alpha, tail, df=None):
-    q = lambda p: dist.ppf(p, df) if df is not None else dist.ppf(p)
-    if tail == "left": return [float(q(alpha))]
-    if tail == "right": return [float(q(1-alpha))]
-    return [float(q(alpha/2)), float(q(1-alpha/2))]
 
-def make_plot(dist_name, stat, alpha, tail, pvalue, df=None, p_mode=False, critical=None):
-    if dist_name == "Z":
-        dist, lo, hi = norm, -4.5, 4.5
-        pdf = lambda x: norm.pdf(x)
-    elif dist_name == "t":
-        dist = t_dist
-        lim = max(4.5, min(10, abs(float(t_dist.ppf(0.0005, df))) if df and df > 0 else 5))
-        lo, hi = -lim, lim
-        pdf = lambda x: t_dist.pdf(x, df)
-    else:
-        dist = chi2
-        lo = 0
-        hi = max(12, float(chi2.ppf(0.9995, df)) if df and df > 0 else 20,
-                 float(stat)*1.25)
-        pdf = lambda x: chi2.pdf(x, df)
-    x = np.linspace(lo, hi, 900)
-    y = pdf(x)
+def f_plot(df1, df2, statistic, alpha, tail, mode, critical=None,
+           pvalue=None):
+
+    upper = max(
+        8,
+        float(f_dist.ppf(0.999, df1, df2)),
+        float(statistic) * 1.25 if np.isfinite(statistic) else 8
+    )
+
+    x = np.linspace(0, upper, 1000)
+    y = f_dist.pdf(x, df1, df2)
+
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=x, y=y, mode="lines", name=f"{dist_name} density",
-                             line=dict(width=3), hovertemplate="x=%{x:.4f}<br>Density=%{y:.5f}<extra></extra>"))
-    if p_mode:
-        if tail == "left":
-            mask = x <= stat
-        elif tail == "right":
-            mask = x >= stat
-        else:
-            if dist_name == "Chi-square":
-                lower_cut = dist.ppf(pvalue/2, df)
-                upper_cut = dist.isf(pvalue/2, df)
-                mask = (x <= lower_cut) | (x >= upper_cut)
-            else:
-                mask = (x <= -abs(stat)) | (x >= abs(stat))
-        fig.add_trace(go.Scatter(x=x[mask], y=y[mask], fill="tozeroy", mode="lines",
-                                 line=dict(width=0), name=f"P-value area ({pvalue:.5g})",
-                                 hoverinfo="skip"))
-    else:
-        if tail == "left":
-            mask = x <= critical[0]
-        elif tail == "right":
-            mask = x >= critical[0]
-        else:
-            mask = (x <= critical[0]) | (x >= critical[1])
-        fig.add_trace(go.Scatter(x=x[mask], y=y[mask], fill="tozeroy", mode="lines",
-                                 line=dict(width=0), name="Rejection region", hoverinfo="skip"))
+
+    fig.add_trace(
+        go.Scatter(
+            x=x,
+            y=y,
+            mode="lines",
+            name="F-distribution",
+            line=dict(width=3)
+        )
+    )
+
+    if mode == "critical":
         if tail == "two":
-            fig.add_vline(x=critical[1], line_dash="dash", line_color="firebrick")
-        fig.add_vline(x=critical[0], line_dash="dash", line_color="firebrick",
-                      annotation_text=f"Critical = {critical[0]:.4g}")
-    fig.add_vline(x=stat, line_color="darkorange", line_width=3,
-                  annotation_text=f"Observed = {stat:.4g}", annotation_position="top")
-    fig.update_layout(height=430, margin=dict(l=20,r=20,t=55,b=20),
-                      xaxis_title="Test statistic", yaxis_title="Probability density",
-                      legend=dict(orientation="h", y=1.12), hovermode="x")
+            mask = (x <= critical[0]) | (x >= critical[1])
+        elif tail == "left":
+            mask = x <= critical[0]
+        else:
+            mask = x >= critical[0]
+
+        fig.add_trace(
+            go.Scatter(
+                x=x[mask],
+                y=y[mask],
+                fill="tozeroy",
+                mode="lines",
+                line=dict(width=0),
+                name="Rejection region",
+                hoverinfo="skip"
+            )
+        )
+
+        for c in critical:
+            fig.add_vline(
+                x=c,
+                line_dash="dash",
+                line_color="firebrick",
+                annotation_text=f"Critical = {c:.4g}"
+            )
+
+    else:
+        if tail == "two":
+            lower = f_dist.ppf(pvalue / 2, df1, df2)
+            upper_tail = f_dist.isf(pvalue / 2, df1, df2)
+            mask = (x <= lower) | (x >= upper_tail)
+        elif tail == "left":
+            mask = x <= statistic
+        else:
+            mask = x >= statistic
+
+        fig.add_trace(
+            go.Scatter(
+                x=x[mask],
+                y=y[mask],
+                fill="tozeroy",
+                mode="lines",
+                line=dict(width=0),
+                name=f"P-value area ({pvalue:.5g})",
+                hoverinfo="skip"
+            )
+        )
+
+    fig.add_vline(
+        x=statistic,
+        line_color="darkorange",
+        line_width=3,
+        annotation_text=f"Observed F = {statistic:.4g}",
+        annotation_position="top"
+    )
+
+    fig.update_layout(
+        height=430,
+        margin=dict(l=20, r=20, t=55, b=20),
+        xaxis_title="F statistic",
+        yaxis_title="Probability density",
+        legend=dict(orientation="h", y=1.12),
+        hovermode="x"
+    )
+
     return fig
 
-def result_panel(title, formula, substitution, stat, dist_name, df, alpha, tail, pvalue, critical, conclusion):
+
+def display_results(
+    title,
+    h0,
+    h1,
+    formula,
+    substitution,
+    statistic,
+    df1,
+    df2,
+    alpha,
+    tail,
+    pvalue,
+    critical,
+    conclusion
+):
+
     st.subheader(title)
+
     st.markdown("**1. Hypotheses**")
-    st.latex("H_0: " + result_h0 + r" \qquad H_1: " + result_h1)
-    st.markdown(f"**2. Significance level:** α = {alpha:g}  |  **Alternative:** {tail.title()}-tailed")
+    st.latex(r"H_0: " + h0)
+    st.latex(r"H_1: " + h1)
+
+    st.markdown(
+        f"**2. Significance level:** α = {alpha:g}"
+    )
+
     st.markdown("**3. Test statistic**")
     st.latex(formula)
     st.markdown(f"Substitution: `{substitution}`")
-    st.markdown(f"**Observed statistic:** {dist_name} = **{stat:.5f}**" +
-                (f"  |  **df = {df:.4f}**" if df is not None else ""))
+
+    st.markdown(
+        f"**Observed statistic:** F = **{format_value(statistic)}**"
+    )
+
+    st.markdown(
+        f"**Degrees of freedom:** "
+        f"df₁ = {df1}, df₂ = {df2}"
+    )
+
+    # Critical-value decision
+
     st.markdown("**4. Critical-value approach**")
-    st.write("Critical value(s):", ", ".join(fmt(c) for c in critical))
+
+    st.write(
+        "Critical value(s):",
+        ", ".join(format_value(c) for c in critical)
+    )
+
     if tail == "left":
-        critical_reject = stat <= critical[0]
-        region_text = f"Reject H₀ when statistic ≤ {critical[0]:.5f}."
+        reject_critical = statistic <= critical[0]
+        region = (
+            f"Reject H₀ when F ≤ {critical[0]:.5f}."
+        )
+
     elif tail == "right":
-        critical_reject = stat >= critical[0]
-        region_text = f"Reject H₀ when statistic ≥ {critical[0]:.5f}."
+        reject_critical = statistic >= critical[0]
+        region = (
+            f"Reject H₀ when F ≥ {critical[0]:.5f}."
+        )
+
     else:
-        critical_reject = stat <= critical[0] or stat >= critical[1]
-        region_text = f"Reject H₀ when statistic ≤ {critical[0]:.5f} or statistic ≥ {critical[1]:.5f}."
-    st.write(region_text)
-    st.write(f"Observed statistic = {stat:.5f}; critical-value decision: **{'Reject H₀' if critical_reject else 'Do not reject H₀'}**.")
-    st.plotly_chart(make_plot(dist_name, stat, alpha, tail, pvalue, df, False, critical),
-                    use_container_width=True, key=f"crit_{title}")
+        reject_critical = (
+            statistic <= critical[0]
+            or statistic >= critical[1]
+        )
+        region = (
+            f"Reject H₀ when F ≤ {critical[0]:.5f} "
+            f"or F ≥ {critical[1]:.5f}."
+        )
+
+    st.write(region)
+
+    st.write(
+        f"Critical-value decision: **"
+        f"{'Reject H₀' if reject_critical else 'Do not reject H₀'}**"
+    )
+
+    st.plotly_chart(
+        f_plot(
+            df1, df2, statistic, alpha, tail,
+            "critical", critical=critical
+        ),
+        use_container_width=True
+    )
+
+    # P-value decision
+
     st.markdown("**5. P-value approach**")
-    st.write(f"P-value = **{pvalue:.6g}**; α = **{alpha:g}**.")
-    st.write(f"Since p-value {'≤' if pvalue <= alpha else '>'} α, the decision is **{'Reject H₀' if pvalue <= alpha else 'Do not reject H₀'}**.")
-    st.plotly_chart(make_plot(dist_name, stat, alpha, tail, pvalue, df, True, critical),
-                    use_container_width=True, key=f"p_{title}")
+
+    st.write(
+        f"P-value = **{pvalue:.6g}**; "
+        f"α = **{alpha:g}**."
+    )
+
+    reject_p = pvalue <= alpha
+
+    st.write(
+        f"Since p-value {'≤' if reject_p else '>'} α, "
+        f"the decision is **"
+        f"{'Reject H₀' if reject_p else 'Do not reject H₀'}**."
+    )
+
+    st.plotly_chart(
+        f_plot(
+            df1, df2, statistic, alpha, tail,
+            "pvalue", pvalue=pvalue
+        ),
+        use_container_width=True
+    )
+
+    # Conclusion
+
     st.markdown("**6. Conclusion**")
-    if pvalue <= alpha:
+
+    if reject_p:
         st.success(conclusion)
     else:
         st.info(conclusion)
 
-def set_hypotheses(parameter, null_value, tail):
-    if tail == "left":
-        return f"{parameter} = {null_value}", f"{parameter} < {null_value}"
-    if tail == "right":
-        return f"{parameter} = {null_value}", f"{parameter} > {null_value}"
-    return f"{parameter} = {null_value}", f"{parameter} ≠ {null_value}"
 
-def run_test():
-    global result_h0, result_h1
-    test_name = st.session_state.test_name
-    code = TESTS[test_name]
-    alpha = st.selectbox("Significance level (α)", [0.01, 0.05, 0.10], index=1)
-    tail_label = st.radio("Alternative hypothesis", list(TAILS.keys()), horizontal=True,
-                          index=0 if code not in ("chi_var",) else 2)
-    tail = TAILS[tail_label]
-    if code.startswith("chi_") and code in ("chi_gof","chi_ind","chi_hom"):
-        tail = "right"
-        st.caption("Chi-square fit, independence and homogeneity tests are right-tailed.")
-    st.divider()
+# --------------------------------------------------
+# TEST SELECTION
+# --------------------------------------------------
 
-    if code == "z_mean_1":
-        st.markdown("**Use when:** testing one population mean with a known population standard deviation σ.")
-        n=st.number_input("Sample size (n)", min_value=2, value=36)
-        xbar=st.number_input("Sample mean (x̄)", value=52.0)
-        mu=st.number_input("Hypothesized population mean (μ₀)", value=50.0)
-        sigma=st.number_input("Known population SD (σ)", min_value=0.000001, value=6.0)
-        stat=(xbar-mu)/(sigma/np.sqrt(n)); df=None
-        formula=r"Z=\frac{\bar X-\mu_0}{\sigma/\sqrt n}"
-        sub=f"({xbar} − {mu}) / ({sigma} / √{n})"
-        param="μ"; null=mu
-        dist_name="Z"; dist=norm
-        note="Independent random observations; population σ known; population normal or sample sufficiently large for the CLT."
-    elif code == "z_mean_2":
-        st.markdown("**Use when:** comparing two independent population means when both population SDs are known.")
-        c1,c2=st.columns(2)
+test_name = st.sidebar.selectbox(
+    "Select F-test procedure",
+    [
+        "F-test for two population variances",
+        "One-way ANOVA: testing multiple means"
+    ]
+)
+
+alpha = st.sidebar.selectbox(
+    "Significance level (α)",
+    [0.01, 0.05, 0.10],
+    index=1
+)
+
+st.divider()
+
+
+# ==================================================
+# PROCEDURE 1: F-TEST FOR TWO VARIANCES
+# ==================================================
+
+if test_name == "F-test for two population variances":
+
+    st.header("F-test for Equality of Two Population Variances")
+
+    st.markdown("""
+    **Use when:** determining whether the variances of two
+    independent populations are equal.
+    """)
+
+    st.warning(
+        "This classical F-test assumes that both populations "
+        "are normally distributed. It is sensitive to departures "
+        "from normality."
+    )
+
+    entry = st.radio(
+        "Data entry method",
+        ["Raw observations", "Summary statistics"],
+        horizontal=True,
+        key="variance_entry"
+    )
+
+    c1, c2 = st.columns(2)
+
+    if entry == "Raw observations":
+
         with c1:
-            n1=st.number_input("Sample 1 size", min_value=2, value=40); m1=st.number_input("Sample 1 mean", value=72.0); s1=st.number_input("Population 1 SD", min_value=0.000001,value=10.0)
+            raw1 = st.text_area(
+                "Population 1 sample observations",
+                "12, 15, 14, 18, 16, 13",
+                key="variance_raw1"
+            )
+
         with c2:
-            n2=st.number_input("Sample 2 size", min_value=2, value=35); m2=st.number_input("Sample 2 mean", value=68.0); s2=st.number_input("Population 2 SD", min_value=0.000001,value=9.0)
-        d0=st.number_input("Hypothesized difference (μ₁−μ₂)", value=0.0)
-        se=np.sqrt(s1*s1/n1+s2*s2/n2); stat=((m1-m2)-d0)/se; df=None
-        formula=r"Z=\frac{(\bar X_1-\bar X_2)-\Delta_0}{\sqrt{\sigma_1^2/n_1+\sigma_2^2/n_2}}"
-        sub=f"[({m1} − {m2}) − {d0}] / √({s1}²/{n1} + {s2}²/{n2})"
-        param="μ₁−μ₂"; null=d0; dist_name="Z"; dist=norm
-        note="Two independent random samples; both population SDs known; each population normal or samples large enough for a normal approximation."
-    elif code == "z_prop_1":
-        st.markdown("**Use when:** testing one population proportion.")
-        n=st.number_input("Sample size (n)", min_value=2,value=200); x=st.number_input("Number of successes (x)", min_value=0,value=112)
-        p0=st.number_input("Hypothesized proportion (p₀)", min_value=0.0001,max_value=0.9999,value=0.5)
-        if x>n: st.error("Success count cannot exceed sample size."); return
-        ph=x/n; se=np.sqrt(p0*(1-p0)/n); stat=(ph-p0)/se; df=None
-        formula=r"Z=\frac{\hat p-p_0}{\sqrt{p_0(1-p_0)/n}}"
-        sub=f"({x}/{n} − {p0}) / √[{p0}(1−{p0})/{n}]"
-        param="p"; null=p0; dist_name="Z"; dist=norm
-        note="Random independent Bernoulli observations; null-based expected successes np₀ and failures n(1−p₀) should generally each be at least 5 (some courses use 10)."
-        st.write(f"Sample proportion: p̂ = {ph:.5f}")
-        if min(n*p0,n*(1-p0))<5: st.warning("Normal approximation may be poor: under H₀, expected successes or failures are below 5.")
-    elif code == "z_prop_2":
-        st.markdown("**Use when:** comparing two independent population proportions. The standard test uses a pooled estimate under H₀: p₁=p₂.")
-        c1,c2=st.columns(2)
-        with c1:
-            n1=st.number_input("Group 1 size",min_value=2,value=150); x1=st.number_input("Group 1 successes",min_value=0,value=90)
-        with c2:
-            n2=st.number_input("Group 2 size",min_value=2,value=140); x2=st.number_input("Group 2 successes",min_value=0,value=70)
-        if x1>n1 or x2>n2: st.error("Success count cannot exceed its group size."); return
-        d0=st.number_input("Hypothesized difference (p₁−p₂)",value=0.0)
-        if d0 != 0:
-            st.warning("The conventional pooled two-proportion Z procedure tests p₁−p₂=0. For a nonzero null difference, a different method is required. Set the hypothesized difference to 0.")
-            return
-        pooled=(x1+x2)/(n1+n2); se=np.sqrt(pooled*(1-pooled)*(1/n1+1/n2))
-        stat=(x1/n1-x2/n2)/se; df=None
-        formula=r"Z=\frac{\hat p_1-\hat p_2}{\sqrt{\hat p(1-\hat p)(1/n_1+1/n_2)}}"
-        sub=f"({x1}/{n1} − {x2}/{n2}) / √[{pooled:.5f}(1−{pooled:.5f})(1/{n1}+1/{n2})]"
-        param="p₁−p₂"; null=0; dist_name="Z"; dist=norm
-        note="Independent groups; binary outcome; pooled expected successes and failures should be sufficiently large in both groups."
-        if min(n1*pooled,n1*(1-pooled),n2*pooled,n2*(1-pooled))<5: st.warning("At least one pooled expected cell count is below 5; consider an exact method.")
-    elif code in ("t_1","t_pooled","t_welch"):
-        if code == "t_1":
-            st.markdown("**Use when:** testing one population mean with unknown population SD.")
-            entry = st.radio("Data entry method", ["Summary statistics", "Raw observations"], horizontal=True, key="t1_entry")
-            mu=st.number_input("Hypothesized mean", value=20.0)
-            if entry == "Raw observations":
-                raw=st.text_area("Sample observations (comma-separated or one per line)", "12, 15, 14, 18, 16", key="t1_raw")
-                try: values=parse_raw_values(raw, "Sample observations")
-                except ValueError as e: st.error(str(e)); return
-                n=len(values); m=float(np.mean(values)); s=float(np.std(values, ddof=1)); sv=s*s
-                with st.expander("Show calculated values"):
-                    st.latex(r"\bar{x}=\frac{\sum x_i}{n}")
-                    st.write(f"Sample size: n = {n}")
-                    st.write(f"Sample mean: x̄ = {m:.6g}")
-                    st.latex(r"s^2=\frac{\sum (x_i-\bar{x})^2}{n-1}")
-                    st.write(f"Sample variance: s² = {sv:.6g}")
-                    st.write(f"Sample standard deviation: s = {s:.6g}")
-            else:
-                n=st.number_input("Sample size",min_value=2,value=16); m=st.number_input("Sample mean",value=21.5); s=st.number_input("Sample SD",min_value=0.000001,value=4.0); sv=s*s
-            if s <= 0: st.error("Sample standard deviation must be positive."); return
-            df=n-1; stat=(m-mu)/(s/np.sqrt(n)); formula=r"t=\frac{\bar X-\mu_0}{s/\sqrt n}"; sub=f"({m} − {mu}) / ({s}/√{n})"; param="μ"; null=mu
-            note="Random independent observations; quantitative outcome; population approximately normal for small n, with no severe outliers. For large n, t inference is more robust."
-        else:
-            st.markdown("**Use when:** comparing two independent means with unknown population SDs.")
-            entry = st.radio("Data entry method", ["Summary statistics", "Raw observations"], horizontal=True, key=f"{code}_entry")
-            d0=st.number_input("Hypothesized difference (μ₁−μ₂)",value=0.0)
-            if entry == "Raw observations":
-                c1,c2=st.columns(2)
-                with c1: raw1=st.text_area("Group 1 observations", "12, 15, 14, 18, 16", key=f"{code}_raw1")
-                with c2: raw2=st.text_area("Group 2 observations", "10, 13, 12, 15, 14", key=f"{code}_raw2")
-                try: v1=parse_raw_values(raw1,"Group 1 observations"); v2=parse_raw_values(raw2,"Group 2 observations")
-                except ValueError as e: st.error(str(e)); return
-                n1,n2=len(v1),len(v2); m1,m2=float(np.mean(v1)),float(np.mean(v2)); s1,s2=float(np.std(v1,ddof=1)),float(np.std(v2,ddof=1))
-                with st.expander("Show calculated values"):
-                    st.write(f"Group 1: n₁ = {n1}, mean = {m1:.6g}, variance = {s1*s1:.6g}, SD = {s1:.6g}")
-                    st.write(f"Group 2: n₂ = {n2}, mean = {m2:.6g}, variance = {s2*s2:.6g}, SD = {s2:.6g}")
-            else:
-                c1,c2=st.columns(2)
-                with c1:
-                    n1=st.number_input("Sample 1 size",min_value=2,value=20); m1=st.number_input("Sample 1 mean",value=78.0); s1=st.number_input("Sample 1 SD",min_value=0.000001,value=8.0)
-                with c2:
-                    n2=st.number_input("Sample 2 size",min_value=2,value=18); m2=st.number_input("Sample 2 mean",value=73.0); s2=st.number_input("Sample 2 SD",min_value=0.000001,value=9.0)
-            if s1 <= 0 or s2 <= 0: st.error("Sample standard deviations must be positive."); return
-            if code=="t_pooled":
-                sp2=((n1-1)*s1*s1+(n2-1)*s2*s2)/(n1+n2-2); sp=np.sqrt(sp2)
-                se=sp*np.sqrt(1/n1+1/n2); df=n1+n2-2
-                formula=r"t=\frac{(\bar X_1-\bar X_2)-\Delta_0}{s_p\sqrt{1/n_1+1/n_2}},\quad s_p^2=\frac{(n_1-1)s_1^2+(n_2-1)s_2^2}{n_1+n_2-2}"
-                sub=f"[({m1}−{m2})−{d0}] / [{sp:.5f}√(1/{n1}+1/{n2})]"
-                note="Independent random samples; approximately normal populations for small samples; equal population variances are assumed."
-                with st.expander("Show calculated values"):
-                    st.write(f"Sample variances: s₁² = {s1*s1:.6g}; s₂² = {s2*s2:.6g}")
-                    st.write(f"Pooled variance: sₚ² = {sp2:.6g}; pooled SD: sₚ = {sp:.6g}")
-            else:
-                a=s1*s1/n1; b=s2*s2/n2; se=np.sqrt(a+b)
-                df=(a+b)**2/(a*a/(n1-1)+b*b/(n2-1))
-                formula=r"t=\frac{(\bar X_1-\bar X_2)-\Delta_0}{\sqrt{s_1^2/n_1+s_2^2/n_2}}"
-                sub=f"[({m1}−{m2})−{d0}] / √({s1}²/{n1}+{s2}²/{n2})"
-                note="Independent random samples; do not assume equal population variances; approximate normality/no severe outliers for small samples."
-                with st.expander("Show calculated values"):
-                    st.write(f"Sample variances: s₁² = {s1*s1:.6g}; s₂² = {s2*s2:.6g}")
-                    st.write(f"Standard error = {se:.6g}; Welch degrees of freedom = {df:.6g}")
-            stat=((m1-m2)-d0)/se; param="μ₁−μ₂"; null=d0
-        dist_name="t"; dist=t_dist
-    elif code == "t_paired":
-        st.markdown("**Use when:** the same people/items are measured twice, or observations are naturally matched.")
-        entry=st.radio("Data entry method",["Summary statistics of differences","Raw paired observations","Raw paired differences"],horizontal=True,key="paired_entry")
-        d0=st.number_input("Hypothesized mean difference (μd₀)",value=0.0)
-        if entry == "Summary statistics of differences":
-            n=st.number_input("Number of paired differences (n)",min_value=2,value=12); md=st.number_input("Mean paired difference (d̄)",value=2.4); sd=st.number_input("SD of paired differences (sᵈ)",min_value=0.000001,value=3.0)
-        elif entry == "Raw paired differences":
-            raw=st.text_area("Paired differences (comma-separated or one per line)","2, 1, 3, 4, 2",key="paired_diff_raw")
-            try: diffs=parse_raw_values(raw,"Paired differences")
-            except ValueError as e: st.error(str(e)); return
-            n=len(diffs); md=float(np.mean(diffs)); sd=float(np.std(diffs,ddof=1))
-            with st.expander("Show calculated values"):
-                st.write(f"Number of pairs: n = {n}; mean difference = {md:.6g}; variance = {sd*sd:.6g}; SD = {sd:.6g}")
-        else:
-            c1,c2=st.columns(2)
-            with c1: raw1=st.text_area("Before Measurements", "12, 15, 14, 18, 16",key="paired_raw1")
-            with c2: raw2=st.text_area("After Measurements", "10, 14, 11, 15, 14",key="paired_raw2")
-            try: v1=parse_raw_values(raw1,"Before Measurements"); v2=parse_raw_values(raw2,"After Measurements")
-            except ValueError as e: st.error(str(e)); return
-            if len(v1)!=len(v2): st.error("The two paired lists must contain the same number of observations."); return
-            diffs=np.array(v2)-np.array(v1); n=len(diffs); md=float(np.mean(diffs)); sd=float(np.std(diffs,ddof=1))
-            with st.expander("Show calculated values"):
-                st.write(f"Number of pairs: n = {n}; mean difference = {md:.6g}; variance of differences = {sd*sd:.6g}; SD of differences = {sd:.6g}")
-        if sd <= 0: st.error("SD of paired differences must be positive."); return
-        df=n-1; stat=(md-d0)/(sd/np.sqrt(n)); formula=r"t=\frac{\bar d-\mu_{d0}}{s_d/\sqrt n}"; sub=f"({md} − {d0}) / ({sd}/√{n})"; param="μd"; null=d0; dist_name="t"; dist=t_dist
-        note="Paired observations; analyze within-pair differences. Differences should be independent across pairs and approximately normal for small n."
-    elif code == "chi_var":
-        st.markdown("**Use when:** testing a single normally distributed population variance σ².")
-        entry=st.radio("Data entry method",["Summary statistics","Raw observations"],horizontal=True,key="chi_var_entry")
-        if entry == "Raw observations":
-            raw=st.text_area("Sample observations (comma-separated or one per line)","12, 15, 14, 18, 16",key="chi_var_raw")
-            try: values=parse_raw_values(raw,"Sample observations")
-            except ValueError as e: st.error(str(e)); return
-            n=len(values); sv=float(np.var(values,ddof=1))
-            with st.expander("Show calculated values"):
-                st.write(f"Sample size: n = {n}; sample variance: s² = {sv:.6g}; sample SD = {np.sqrt(sv):.6g}")
-        else:
-            n=st.number_input("Sample size",min_value=2,value=20); sv=st.number_input("Sample variance (s²)",min_value=0.000001,value=25.0)
-        v0=st.number_input("Hypothesized population variance (σ₀²)",min_value=0.000001,value=16.0)
-        if sv <= 0: st.error("Sample variance must be positive."); return
-        df=n-1; stat=(df*sv)/v0; formula=r"\chi^2=\frac{(n-1)s^2}{\sigma_0^2}"; sub=f"({n}−1)×{sv}/{v0}"; param="σ²"; null=v0; dist_name="Chi-square"; dist=chi2
-        note="A random sample from a normally distributed population is essential. This test is sensitive to non-normality."
-    elif code == "chi_gof":
-        st.markdown("**Use when:** comparing observed counts in one categorical variable with a specified theoretical distribution.")
-        raw_o=st.text_input("Observed frequencies (comma-separated)", "18,22,20,40")
-        expected_method=st.radio("Expected frequencies",["Enter expected counts","Calculate from hypothesized proportions"],horizontal=True)
-        if expected_method == "Enter expected counts":
-            raw_e=st.text_input("Expected frequencies (counts, comma-separated)", "25,25,25,25")
-        else:
-            k_guess=len([v for v in raw_o.split(",") if v.strip()])
-            equal=st.checkbox("All categories have equal expected proportions",value=True)
-            if equal:
-                proportions=np.repeat(1.0/max(k_guess,1),max(k_guess,1))
-            else:
-                raw_p=st.text_input("Hypothesized proportions (comma-separated)", "0.25,0.25,0.25,0.25")
-                try: proportions=np.array([float(v.strip()) for v in raw_p.split(",")])
-                except ValueError: st.error("Enter valid numeric hypothesized proportions."); return
-            raw_e=None
+            raw2 = st.text_area(
+                "Population 2 sample observations",
+                "10, 13, 12, 15, 14, 11",
+                key="variance_raw2"
+            )
+
         try:
-            obs=np.array([float(v.strip()) for v in raw_o.split(",")])
-            if expected_method == "Calculate from hypothesized proportions":
-                if len(proportions)!=len(obs) or np.any(proportions<=0) or not np.isclose(proportions.sum(),1):
-                    raise ValueError("Hypothesized proportions must be positive, match the number of categories, and sum to 1.")
-                exp=obs.sum()*proportions
-            else:
-                exp=np.array([float(v.strip()) for v in raw_e.split(",")])
-            if len(obs)<2 or len(obs)!=len(exp) or not np.all(np.isfinite(obs)) or not np.all(np.isfinite(exp)) or np.any(obs<0) or np.any(exp<=0) or not np.allclose(obs,np.round(obs)):
-                raise ValueError("Invalid frequency lists.")
-            if not np.isclose(obs.sum(),exp.sum()):
-                raise ValueError("Expected frequencies must sum to the same total as observed frequencies.")
-        except Exception as e:
-            st.error(f"Check the frequency lists. They must have equal length, nonnegative whole-number observed counts, positive expected counts, and matching totals. {e}")
-            return
-        k=len(obs); df=k-1
-        stat=float(np.sum((obs-exp)**2/exp))
-        formula=r"\chi^2=\sum_{i=1}^{k}\frac{(O_i-E_i)^2}{E_i},\quad df=k-1"
-        sub=f"Σ(Oᵢ−Eᵢ)²/Eᵢ across {k} categories"
-        param="category probabilities"; null="the specified proportions"; dist_name="Chi-square"; dist=chi2; tail="right"
-        note="One random sample; categories are mutually exclusive and exhaustive; expected counts should generally be at least 5. If distribution parameters are estimated from the sample, subtract the number estimated from df."
+            v1 = parse_values(raw1, "Sample 1")
+            v2 = parse_values(raw2, "Sample 2")
+        except ValueError as e:
+            st.error(str(e))
+            st.stop()
+
+        n1 = len(v1)
+        n2 = len(v2)
+
+        s1_2 = float(np.var(v1, ddof=1))
+        s2_2 = float(np.var(v2, ddof=1))
+
         with st.expander("Show calculated values"):
-            st.write("Observed and expected frequencies", pd.DataFrame({"Observed":obs.astype(int),"Expected":exp}))
-            st.latex(r"E_i=Np_i")
-        if np.any(exp<5): st.warning("Some expected frequencies are below 5; the chi-square approximation may be unreliable.")
+
+            st.write(f"Sample 1 size: n₁ = {n1}")
+            st.write(f"Sample 1 variance: s₁² = {s1_2:.6g}")
+
+            st.write(f"Sample 2 size: n₂ = {n2}")
+            st.write(f"Sample 2 variance: s₂² = {s2_2:.6g}")
+
     else:
-        st.markdown("**Enter a contingency table**. Rows and columns represent categories. Use comma-separated counts, one row per line.")
-        st.caption("Example: 20,30,10 on the first line and 15,25,20 on the second line.")
-        raw=st.text_area("Observed frequency table", "20,30,10\n15,25,20", height=110)
-        try:
-            table=np.array([[float(v.strip()) for v in line.split(",")] for line in raw.strip().splitlines()])
-            if table.ndim!=2 or min(table.shape)<2 or not np.all(np.isfinite(table)) or np.any(table<0) or not np.allclose(table, np.round(table)):
-                raise ValueError()
-            if np.any(table.sum(axis=0)==0) or np.any(table.sum(axis=1)==0): raise ValueError()
-        except Exception:
-            st.error("Enter a rectangular table with at least 2 rows and 2 columns of nonnegative whole-number counts; no row or column may total zero.")
-            return
-        expected=np.outer(table.sum(axis=1),table.sum(axis=0))/table.sum()
-        stat=float(np.sum((table-expected)**2/expected)); df=(table.shape[0]-1)*(table.shape[1]-1)
-        formula=r"\chi^2=\sum\frac{(O-E)^2}{E},\quad E_{ij}=\frac{(\text{row total})(\text{column total})}{N}"
-        sub=f"Σ(O−E)²/E across {table.size} cells"
-        param="association / category distribution"; null="no association / same distributions"
-        dist_name="Chi-square"; dist=chi2; tail="right"
-        note="Independent observations; categories are mutually exclusive; expected cell counts should generally be at least 5 (rules vary by textbook)."
-        with st.expander("Show calculated values"):
-            st.write("Observed counts", pd.DataFrame(table))
-            st.write("Expected counts", pd.DataFrame(expected).round(3))
-            st.latex(r"E_{ij}=\frac{(\text{row total})(\text{column total})}{N}")
-        if np.any(expected<5): st.warning("Some expected cell counts are below 5. The chi-square approximation may be unreliable; consider combining categories only when substantively justified or using an exact procedure.")
-        if code=="chi_ind": st.info("Interpretation: tests whether the two categorical variables are associated in one population.")
-        else: st.info("Interpretation: tests whether category distributions are the same across populations/groups.")
-        st.write("Total N:", int(table.sum()))
-    # Distribution and inference
-    pvalue=tail_prob(dist,stat,tail,df)
-    critical=critical_values(dist,alpha,tail,df)
-    result_h0,result_h1=set_hypotheses(param,null,tail)
-    decision=pvalue<=alpha
-    if code == "chi_gof":
-        result_h0,result_h1=("The population category proportions follow the specified distribution",
-                             "The population category proportions do not follow the specified distribution")
-    elif code == "chi_ind":
-        result_h0,result_h1=("The two categorical variables are independent",
-                             "The two categorical variables are associated")
-    elif code == "chi_hom":
-        result_h0,result_h1=("The category distribution is the same across the populations/groups",
-                             "At least one population/group has a different category distribution")
-    st.divider()
-    st.subheader("Assumptions and conditions")
-    st.write(note)
-    result_panel(test_name,formula,sub,stat,dist_name,df,alpha,tail,pvalue,critical,
-                 ("Reject H₀. There is sufficient statistical evidence, at the selected significance level, to support the alternative hypothesis."
-                  if decision else "Do not reject H₀. The sample does not provide sufficient statistical evidence, at the selected significance level, to support the alternative hypothesis."))
 
-with st.sidebar:
-    st.header("Choose a procedure")
-    st.selectbox("Statistical test", list(TESTS.keys()), key="test_name")
-    st.markdown("---")
-    st.markdown("### How to use")
-    st.write("1. Select a test.")
-    st.write("2. Enter sample information.")
-    st.write("3. Choose α and H₁ direction.")
-    st.write("4. Compare the critical-value and p-value methods.")
-    st.caption("This is an educational aid. Check assumptions and study the worked steps, not only the final decision.")
+        with c1:
+            n1 = st.number_input(
+                "Sample 1 size",
+                min_value=2,
+                value=10,
+                key="variance_n1"
+            )
 
-try:
-    run_test()
-except (ValueError, ZeroDivisionError, FloatingPointError) as e:
-    st.error(f"Input/calculation issue: {e}. Check that all standard deviations and hypothesized variances are positive and that counts are valid.")
+            s1_2 = st.number_input(
+                "Sample 1 variance",
+                min_value=0.000001,
+                value=16.0,
+                key="variance_s1"
+            )
+
+        with c2:
+            n2 = st.number_input(
+                "Sample 2 size",
+                min_value=2,
+                value=12,
+                key="variance_n2"
+            )
+
+            s2_2 = st.number_input(
+                "Sample 2 variance",
+                min_value=0.000001,
+                value=9.0,
+                key="variance_s2"
+            )
+
+    if s1_2 <= 0 or s2_2 <= 0:
+        st.error("Both sample variances must be positive.")
+        st.stop()
+
+    alternative = st.radio(
+        "Alternative hypothesis",
+        [
+            "Two-tailed: variances are different",
+            "Right-tailed: variance 1 is greater",
+            "Left-tailed: variance 1 is smaller"
+        ],
+        horizontal=False,
+        key="variance_alternative"
+    )
+
+    if alternative.startswith("Two-tailed"):
+        tail = "two"
+        h0 = r"\sigma_1^2=\sigma_2^2"
+        h1 = r"\sigma_1^2\ne\sigma_2^2"
+
+    elif alternative.startswith("Right-tailed"):
+        tail = "right"
+        h0 = r"\sigma_1^2=\sigma_2^2"
+        h1 = r"\sigma_1^2>\sigma_2^2"
+
+    else:
+        tail = "left"
+        h0 = r"\sigma_1^2=\sigma_2^2"
+        h1 = r"\sigma_1^2<\sigma_2^2"
+
+    df1 = int(n1) - 1
+    df2 = int(n2) - 1
+
+    statistic = s1_2 / s2_2
+
+    formula = r"F=\frac{s_1^2}{s_2^2}"
+
+    substitution = (
+        f"{s1_2:.6g} / {s2_2:.6g}"
+    )
+
+    if tail == "two":
+
+        critical = [
+            float(f_dist.ppf(alpha / 2, df1, df2)),
+            float(f_dist.ppf(1 - alpha / 2, df1, df2))
+        ]
+
+        pvalue = min(
+            1.0,
+            2 * min(
+                f_dist.cdf(statistic, df1, df2),
+                f_dist.sf(statistic, df1, df2)
+            )
+        )
+
+    elif tail == "right":
+
+        critical = [
+            float(f_dist.ppf(1 - alpha, df1, df2))
+        ]
+
+        pvalue = float(
+            f_dist.sf(statistic, df1, df2)
+        )
+
+    else:
+
+        critical = [
+            float(f_dist.ppf(alpha, df1, df2))
+        ]
+
+        pvalue = float(
+            f_dist.cdf(statistic, df1, df2)
+        )
+
+    conclusion = (
+        "There is sufficient statistical evidence that the two "
+        "population variances differ."
+        if tail == "two"
+        else
+        "There is sufficient statistical evidence that population "
+        "variance 1 is greater than population variance 2."
+        if tail == "right"
+        else
+        "There is sufficient statistical evidence that population "
+        "variance 1 is smaller than population variance 2."
+    )
+
+    if tail == "two":
+        conclusion = (
+            "There is insufficient statistical evidence to conclude "
+            "that the two population variances differ."
+        )
+    elif tail == "right":
+        conclusion = (
+            "There is insufficient statistical evidence that "
+            "population variance 1 is greater than population variance 2."
+        )
+    else:
+        conclusion = (
+            "There is insufficient statistical evidence that "
+            "population variance 1 is smaller than population variance 2."
+        )
+
+    display_results(
+        "F-test for Two Population Variances",
+        h0,
+        h1,
+        formula,
+        substitution,
+        statistic,
+        df1,
+        df2,
+        alpha,
+        tail,
+        pvalue,
+        critical,
+        conclusion
+    )
+
+
+# ==================================================
+# PROCEDURE 2: ONE-WAY ANOVA
+# ==================================================
+
+else:
+
+    st.header("One-way ANOVA: Testing Multiple Population Means")
+
+    st.markdown("""
+    **Use when:** comparing the means of three or more
+    independent populations or groups.
+    """)
+
+    st.info(
+        "One-way ANOVA is always a right-tailed test. "
+        "A significant result indicates that at least one "
+        "population mean differs."
+    )
+
+    k = st.selectbox(
+        "Number of groups",
+        [3, 4, 5, 6, 7, 8],
+        index=0,
+        key="anova_k"
+    )
+
+    st.markdown("**Enter the observations for each group.**")
+    st.caption(
+        "Enter at least two numeric observations per group, "
+        "separated by commas or new lines."
+    )
+
+    raw_groups = []
+
+    for i in range(k):
+
+        if i % 2 == 0:
+            columns = st.columns(2)
+
+        with columns[i % 2]:
+
+            default_values = {
+                0: "12, 14, 15, 13, 16",
+                1: "18, 17, 19, 16, 20",
+                2: "22, 21, 24, 23, 20",
+                3: "15, 16, 14, 17, 18",
+                4: "25, 23, 24, 26, 22",
+                5: "19, 20, 18, 21, 22",
+                6: "28, 27, 29, 26, 30",
+                7: "32, 31, 30, 33, 34"
+            }
+
+            raw = st.text_area(
+                f"Group {i+1} observations",
+                default_values[i],
+                key=f"anova_group_{i+1}"
+            )
+
+            raw_groups.append(raw)
+
+    groups = []
+
+    try:
+
+        for i, raw in enumerate(raw_groups):
+            values = parse_values(raw, f"Group {i+1}")
+            groups.append(values)
+
+    except ValueError as e:
+        st.error(str(e))
+        st.stop()
+
+    # ANOVA calculations
+
+    sample_sizes = [len(g) for g in groups]
+    means = [float(np.mean(g)) for g in groups]
+    variances = [float(np.var(g, ddof=1)) for g in groups]
+
+    total_n = sum(sample_sizes)
+    grand_mean = float(
+        np.sum([np.sum(g) for g in groups]) / total_n
+    )
+
+    ss_between = sum(
+        len(g) * (np.mean(g) - grand_mean) ** 2
+        for g in groups
+    )
+
+    ss_within = sum(
+        np.sum((g - np.mean(g)) ** 2)
+        for g in groups
+    )
+
+    ss_total = ss_between + ss_within
+
+    df_between = k - 1
+    df_within = total_n - k
+
+    ms_between = ss_between / df_between
+    ms_within = ss_within / df_within
+
+    if ms_within <= 0:
+        st.error(
+            "Within-group variation is zero. "
+            "The F statistic cannot be calculated."
+        )
+        st.stop()
+
+    statistic = ms_between / ms_within
+
+    pvalue = float(
+        f_dist.sf(statistic, df_between, df_within)
+    )
+
+    critical = [
+        float(
+            f_dist.ppf(
+                1 - alpha,
+                df_between,
+                df_within
+            )
+        )
+    ]
+
+    # Hypotheses
+
+    h0 = (
+        r"\mu_1=\mu_2=\cdots=\mu_k"
+    )
+
+    h1 = (
+        r"\text{At least one population mean differs}"
+    )
+
+    # Results
+
+    st.subheader("Group summaries")
+
+    summary = pd.DataFrame({
+        "Group": [f"Group {i+1}" for i in range(k)],
+        "Sample size": sample_sizes,
+        "Sample mean": means,
+        "Sample variance": variances
+    })
+
+    st.dataframe(
+        summary,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    with st.expander("Show ANOVA calculations"):
+
+        st.write(f"Total number of observations: N = {total_n}")
+        st.write(f"Grand mean = {grand_mean:.6g}")
+
+        st.latex(
+            r"SS_B=\sum_{i=1}^{k}n_i(\bar X_i-\bar X)^2"
+        )
+
+        st.write(f"Between-group sum of squares = {ss_between:.6g}")
+
+        st.latex(
+            r"SS_W=\sum_{i=1}^{k}\sum_{j=1}^{n_i}"
+            r"(X_{ij}-\bar X_i)^2"
+        )
+
+        st.write(f"Within-group sum of squares = {ss_within:.6g}")
+
+        st.write(f"Total sum of squares = {ss_total:.6g}")
+
+    # ANOVA table
+
+    st.subheader("ANOVA table")
+
+    anova_table = pd.DataFrame({
+        "Source of variation": [
+            "Between groups",
+            "Within groups",
+            "Total"
+        ],
+        "Sum of squares": [
+            ss_between,
+            ss_within,
+            ss_total
+        ],
+        "Degrees of freedom": [
+            df_between,
+            df_within,
+            total_n - 1
+        ],
+        "Mean square": [
+            ms_between,
+            ms_within,
+            np.nan
+        ],
+        "F statistic": [
+            statistic,
+            np.nan,
+            np.nan
+        ]
+    })
+
+    st.dataframe(
+        anova_table,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    formula = (
+        r"F=\frac{MS_B}{MS_W}"
+        r"=\frac{SS_B/(k-1)}{SS_W/(N-k)}"
+    )
+
+    substitution = (
+        f"{ms_between:.6g} / {ms_within:.6g}"
+    )
+
+    conclusion = (
+        "There is insufficient statistical evidence to conclude "
+        "that the population means are not all equal."
+    )
+
+    if pvalue <= alpha:
+        conclusion = (
+            "There is sufficient statistical evidence that at least "
+            "one population mean differs from the others. "
+            "ANOVA does not identify which groups differ; "
+            "a suitable post-hoc test is needed."
+        )
+
+    display_results(
+        "One-way ANOVA",
+        h0,
+        h1,
+        formula,
+        substitution,
+        statistic,
+        df_between,
+        df_within,
+        alpha,
+        "right",
+        pvalue,
+        critical,
+        conclusion
+    )
+
+    st.markdown("### Assumptions of one-way ANOVA")
+
+    st.markdown("""
+    1. Observations are independent within and between groups.
+    2. The populations (or model residuals) are approximately normal.
+    3. Population variances are approximately equal.
+    4. The dependent variable is quantitative.
+
+    **Important:** If ANOVA is statistically significant, use a
+    suitable post-hoc procedure, such as Tukey's HSD, to identify
+    which group means differ.
+    """)
