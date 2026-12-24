@@ -13,10 +13,7 @@ st.set_page_config(
     page_icon="📊",
     layout="wide"
 )
-st.caption(
-    "Developed by Zakir Hussain | "
-    "Government College of Management Sciences, Dir KP"
-)
+st.success("Developed By: Zakir Hussain | Government College of Management Sciences, Dir KP")
 st.divider()
 st.title("F-Test Simulator")
 st.caption(
