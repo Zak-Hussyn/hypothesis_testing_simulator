@@ -19,9 +19,9 @@ The application also provides graphical representations of the F-distribution to
 - The application focuses on classical parametric F-tests and does not currently implement alternatives such as Welch's ANOVA or Levene's test.
 
 ## Developer
-- Zakir Hussain
-- Government College of Management Sciences, Dir, Khyber Pakhtunkhwa, Pakistan
-- Developed as an educational initiative to support the teaching and learning of Statistics through interactive computational tools.
+### Zakir Hussain
+Government College of Management Sciences, Dir Upper, Khyber Pakhtunkhwa, Pakistan.
+Developed as an educational initiative to support the teaching and learning of Statistics through interactive computational tools.
 
 ## License
 - This project is available for educational and learning purposes. A formal open-source license can be added to the repository if redistribution and reuse permissions are to be specified.
