@@ -1,4 +1,4 @@
-# Interactive Hypothesis Testing Simulator
+# Interactive F Test Simulator
 
 A Streamlit teaching application for undergraduate students who are studying Statistics. It covers testing of hypothesis about equality of two population variances and ANOVA procedures, with critical-value and p-value methods and Plotly distribution graphics.
 
