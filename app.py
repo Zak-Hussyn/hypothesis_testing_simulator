@@ -869,7 +869,7 @@ with st.expander("LICENSE", expanded=False):
     st.markdown("""
     F TEST SIMULATOR
     
-    **Copyright (c) 2026 Zakir Hussain**
+    Copyright (c) 2026 Zakir Hussain
     
     Permission is hereby granted, free of charge, to any person obtaining a copy
     of this software and associated documentation files (the "Software"), to deal
@@ -889,7 +889,7 @@ with st.expander("LICENSE", expanded=False):
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
     
-    **Zakir Hussain**
+    \nZakir Hussain
     \nGovernment College of Management Science, Dir KPK Pakistan.
     \nEmail: zakk.services01@gmail.com
 """)
