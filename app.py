@@ -865,7 +865,7 @@ else:
     suitable post-hoc procedure, such as Tukey's HSD, to identify
     which group means differ.
     """)
-    with st.expander("LICENSE", expanded=False):
+with st.expander("LICENSE", expanded=False):
     st.markdown("""
     F TEST SIMULATOR
     
